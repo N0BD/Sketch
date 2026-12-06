@@ -3983,11 +3983,15 @@ end
     local function path(name) return dir() .. "/" .. clean(name) .. ".json" end
     local function mk(p)
         pcall(function()
-            if type(isfolder) == "function" and isfolder(p) then return end
-            makefolder(p)
+            local cur = ""
+            for part in tostring(p):gmatch("[^/\\]+") do
+                cur = cur == "" and part or (cur .. "/" .. part)
+                if not (type(isfolder) == "function" and isfolder(cur)) then makefolder(cur) end
+            end
         end)
     end
 
+    local AUTO = {}
     if canFs then
         pcall(function()
             if isfile(SETF) then
@@ -3995,8 +3999,15 @@ end
                 for k, v in pairs(d) do
                     if S[k] ~= nil and type(v) == type(S[k]) and not (k == "scale" and d.v ~= 2) then S[k] = v end
                 end
+                if type(d.auto) == "table" then AUTO = d.auto end
             end
         end)
+    end
+    if cfg.AutoLoad ~= nil then S.autoload = cfg.AutoLoad == true end
+    if cfg.AutoSave ~= nil then S.autosave = cfg.AutoSave == true end
+    if script_ ~= "" and type(AUTO[script_]) == "table" then
+        if type(AUTO[script_].autoload) == "boolean" then S.autoload = AUTO[script_].autoload end
+        if type(AUTO[script_].autosave) == "boolean" then S.autosave = AUTO[script_].autosave end
     end
     S.name = clean(S.name) ~= "" and clean(S.name) or "default"
     S.scale = math.clamp(S.scale, .8, 1.2)
@@ -4017,8 +4028,9 @@ end
             pcall(function()
                 mk(ROOT)
                 mk(ROOT .. "/Gui Settings")
+                if script_ ~= "" then AUTO[script_] = { autoload = S.autoload, autosave = S.autosave } end
                 writefile(SETF, HttpService:JSONEncode({
-                    v = 2, name = S.name, scale = S.scale, key = S.key, afk = S.afk, autosave = S.autosave, autoload = S.autoload, secret = S.secret, theme = S.theme,
+                    v = 2, auto = AUTO, name = S.name, scale = S.scale, key = S.key, afk = S.afk, autosave = S.autosave, autoload = S.autoload, secret = S.secret, theme = S.theme,
                 }))
             end)
         end)
