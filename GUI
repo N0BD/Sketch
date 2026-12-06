@@ -703,6 +703,7 @@ local function finish(c, id, obj, title, desc, typ, fr)
             end
             Flags[id] = flagGet(obj)
         end
+        if n0bd._loaded and n0bd._lateApply then n0bd._lateApply(id, obj) end
     end
     return obj
 end
@@ -4169,7 +4170,7 @@ end
         end
         local data, n = {}, 0
         for id, c in pairs(Components) do
-            if type(c) == "table" and SAVE[c._typ] and c.Get and c.Set and not c.NoSave and (group == nil or c._group == group) then
+            if type(c) == "table" and SAVE[c._typ] and c.Get and c.Set and not c.NoSave and not tostring(id):find("^Settings/") and (group == nil or c._group == group) then
                 local ok, v = pcall(c.Get)
                 if ok then
                     local e = enc(v, c)
@@ -4183,6 +4184,7 @@ end
             writefile(path(name), HttpService:JSONEncode(data))
         end)
         if not quiet then n0bd.Notify(ok and ("Config \"" .. name .. "\" saved (" .. n .. " values)") or "Could not save the config", ok and "success" or "error") end
+        if ok and group == nil and n0bd._loaded then n0bd._loaded = data end
         if ok and refresh then refresh() end
         return ok
     end
@@ -4207,10 +4209,11 @@ end
         end
         loading = true
         n0bd._loading = true
+        if group == nil then n0bd._loaded = data end
         local n = 0
         for id, e in pairs(data) do
             local c = Components[id]
-            if type(c) == "table" and SAVE[c._typ] and c.Set and not c.NoSave and (group == nil or c._group == group) then
+            if type(c) == "table" and SAVE[c._typ] and c.Set and not c.NoSave and not tostring(id):find("^Settings/") and (group == nil or c._group == group) then
                 local v = dec(e)
                 if v ~= nil and pcall(c.Set, v) then
                     n = n + 1
@@ -4221,6 +4224,17 @@ end
         task.delay(.6, function() loading = false; n0bd._loading = false end)
         if not quiet then n0bd.Notify("Config \"" .. name .. "\" loaded (" .. n .. " values)", "success") end
         return true
+    end
+    n0bd._lateApply = function(id, c)
+        local e = n0bd._loaded and n0bd._loaded[tostring(id)]
+        if e == nil or not SAVE[c._typ] or not c.Set or tostring(id):find("^Settings/") then return end
+        local v = dec(e)
+        if v == nil then return end
+        loading = true
+        task.defer(function()
+            if pcall(c.Set, v) and type(e) == "table" and e.a and c.SetAlpha then pcall(c.SetAlpha, e.a) end
+            task.delay(.6, function() loading = false end)
+        end)
     end
     function n0bd.DeleteConfig(name)
         name = clean(name or S.name)
@@ -4249,7 +4263,7 @@ end
 
     local pendA = false
     n0bd._changed = function()
-        if not S.autosave or loading or pendA then return end
+        if not S.autosave or loading or pendA or (S.autoload and not n0bd._autoDone) then return end
         pendA = true
         task.delay(1.5, function()
             pendA = false
@@ -4459,6 +4473,7 @@ end
         if autoDone or not S.autoload or not alive then return end
         autoDone = true
         n0bd.LoadConfig(S.name, true)
+        n0bd._autoDone = true
         task.defer(function() finishReady() end)
     end
     function n0bd.GetConfigFolder() return dir() end
