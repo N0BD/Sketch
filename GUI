@@ -674,9 +674,20 @@ local function reg(c, name, desc, typ, fr, obj)
         hay = (name .. " " .. desc .. " " .. typ .. " " .. syn .. " " .. c.Tab.Name):lower(),
     }
 end
+do
+    local home = type(getthreadidentity) == "function" and select(2, pcall(getthreadidentity)) or nil
+    n0bd._heal = function()
+        if home and type(setthreadidentity) == "function" then pcall(setthreadidentity, home) end
+    end
+end
 local function finish(c, id, obj, title, desc, typ, fr)
     obj.Frame = fr
     obj._typ = typ
+    for k, v in pairs(obj) do
+        if type(v) == "function" and type(k) == "string" and k:sub(1, 1) ~= "_" then
+            obj[k] = function(...) n0bd._heal() return v(...) end
+        end
+    end
     n0bd._lastReg = os.clock()
     reg(c, title, desc, typ, fr, obj)
     if fr and not obj._shared then pcall(function() fr.Name = typ .. ": " .. tostring(title or "") end) end
